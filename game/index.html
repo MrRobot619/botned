@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Пять ночей в серверной</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #000;
+            color: #0f0;
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            margin: 20px auto;
+            border: 2px solid #333;
+            background-color: #050505;
+            overflow: hidden;
+        }
+
+        /* Office Styles */
+        #office {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, #111 0%, #000 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .door {
+            position: absolute;
+            bottom: 50px;
+            width: 60px;
+            height: 400px;
+            background-color: #222;
+            border: 2px solid #444;
+            transition: height 0.3s ease-in-out;
+        }
+
+        #left-door { left: 50px; }
+        #right-door { right: 50px; }
+
+        .door.closed {
+            height: 400px;
+            background-color: #500;
+        }
+
+        .door.open {
+            height: 0;
+        }
+
+        #desk {
+            position: absolute;
+            bottom: 0;
+            width: 400px;
+            height: 150px;
+            background-color: #1a1a1a;
+            border-top: 5px solid #333;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+        }
+
+        .button {
+            padding: 10px;
+            border: 2px solid #0f0;
+            cursor: pointer;
+            background: #000;
+            color: #0f0;
+        }
+
+        .button:active {
+            background: #0f0;
+            color: #000;
+        }
+
+        /* HUD */
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 1.2em;
+            z-index: 10;
+        }
+
+        /* Camera View */
+        #monitor {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+            display: none;
+            z-index: 20;
+            border: 10px solid #555;
+            box-sizing: border-box;
+        }
+
+        #camera-feed {
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle, #1a1a1a 0%, #000 100%);
+            position: relative;
+            overflow: hidden;
+        }
+
+        #camera-static {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: url('https://upload.wikimedia.org/wikipedia/commons/5/5a/Static_noise.gif');
+            opacity: 0.1;
+            pointer-events: none;
+        }
+
+        #camera-label {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.7);
+            padding: 5px 10px;
+        }
+
+        #camera-map {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 200px;
+            height: 150px;
+            background: rgba(0, 50, 0, 0.5);
+            border: 1px solid #0f0;
+        }
+
+        .cam-btn {
+            position: absolute;
+            width: 40px;
+            height: 25px;
+            background: #222;
+            border: 1px solid #0f0;
+            color: #0f0;
+            font-size: 0.7em;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .cam-btn.active {
+            background: #0f0;
+            color: #000;
+        }
+
+        /* Game Over / Win Screens */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+
+        h1 { font-size: 3em; margin-bottom: 20px; }
+
+        /* Menu */
+        #menu {
+            display: flex;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+
+        <!-- Main Menu -->
+        <div id="menu" class="overlay" style="display: flex;">
+            <h1>ПЯТЬ НОЧЕЙ В СЕРВЕРНОЙ</h1>
+            <p>Береги энергию. Следи за ботнетом.</p>
+            <button class="button" onclick="startGame()">НАЧАТЬ СМЕНУ</button>
+        </div>
+
+        <!-- Office View -->
+        <div id="office">
+            <div id="left-door" class="door open"></div>
+            <div id="right-door" class="door open"></div>
+
+            <div id="desk">
+                <button class="button" onmousedown="toggleDoor('left')">DOOR L</button>
+                <button class="button" onclick="toggleMonitor()">MONITOR</button>
+                <button class="button" onmousedown="toggleDoor('right')">DOOR R</button>
+            </div>
+
+            <div id="reboot-panel" style="position: absolute; bottom: 10px; left: 10px;">
+                <button class="button" onclick="systemReboot()">SYSTEM REBOOT</button>
+            </div>
+        </div>
+
+        <!-- HUD -->
+        <div id="hud">
+            <div id="power-display">Энергия: 100%</div>
+            <div id="time-display">12 AM</div>
+        </div>
+
+        <!-- Monitor View -->
+        <div id="monitor">
+            <div id="camera-feed">
+                <div id="camera-static"></div>
+                <div id="camera-label">CAM 01: GATEWAY</div>
+
+                <!-- Map -->
+                <div id="camera-map">
+                    <div class="cam-btn active" style="top: 10px; left: 10px;" onclick="switchCam(1)">CAM 01</div>
+                    <div class="cam-btn" style="top: 10px; left: 150px;" onclick="switchCam(2)">CAM 02</div>
+                    <div class="cam-btn" style="top: 70px; left: 80px;" onclick="switchCam(3)">CAM 03</div>
+                    <div class="cam-btn" style="top: 110px; left: 10px;" onclick="switchCam(4)">CAM 04</div>
+                    <div class="cam-btn" style="top: 110px; left: 150px;" onclick="switchCam(5)">CAM 05</div>
+                </div>
+
+                <div id="bot-visual" style="position: absolute; display: none; color: red; font-size: 2em; font-weight: bold;">
+                    [SYSTEM_CORRUPTION_DETECTED]
+                </div>
+            </div>
+            <button class="button" style="position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);" onclick="toggleMonitor()">CLOSE MONITOR</button>
+        </div>
+
+        <!-- Game Over -->
+        <div id="game-over" class="overlay">
+            <h1 style="color: red;">СИСТЕМА ВЗЛОМАНА</h1>
+            <p>Ботнет захватил управление.</p>
+            <button class="button" onclick="location.reload()">ПОПРОБОВАТЬ СНОВА</button>
+        </div>
+
+        <!-- Win -->
+        <div id="win-screen" class="overlay">
+            <h1 style="color: #0f0;">6 AM</h1>
+            <p>Смена окончена. Серверы в безопасности.</p>
+            <button class="button" onclick="location.reload()">ВЕРНУТЬСЯ В МЕНЮ</button>
+        </div>
+
+    </div>
+
+    <script>
+        let gameState = {
+            power: 100,
+            time: 0, // 0 = 12 AM, 6 = 6 AM
+            isMonitorOpen: false,
+            leftDoorClosed: false,
+            rightDoorClosed: false,
+            currentCam: 1,
+            isGameOver: false,
+            powerUsage: 1,
+            rebooting: false
+        };
+
+        let gameInterval;
+        let aiInterval;
+
+        const bots = [
+            { name: "RootKit", pos: 1, type: "left", speed: 5000, lastMove: 0 },
+            { name: "Trojan", pos: 2, type: "right", speed: 8000, lastMove: 0 }
+        ];
+
+        function startGame() {
+            document.getElementById('menu').style.display = 'none';
+            gameInterval = setInterval(gameLoop, 1000);
+            aiInterval = setInterval(aiLoop, 1000);
+            setInterval(updateTime, 45000); // 45 seconds per game hour
+        }
+
+        function aiLoop() {
+            if (gameState.isGameOver || gameState.rebooting) return;
+
+            const now = Date.now();
+            bots.forEach(bot => {
+                if (now - bot.lastMove > bot.speed) {
+                    moveBot(bot);
+                    bot.lastMove = now;
+                }
+            });
+
+            updateBotVisual();
+        }
+
+        function moveBot(bot) {
+            // Very simple AI: move towards office (pos 0) or back to start
+            if (bot.pos === 0) {
+                // Try to jump scare / game over
+                if ((bot.type === 'left' && !gameState.leftDoorClosed) ||
+                    (bot.type === 'right' && !gameState.rightDoorClosed)) {
+                    gameOver("Бот " + bot.name + " проник в систему");
+                } else {
+                    // Blocked, go back to a random camera
+                    bot.pos = Math.floor(Math.random() * 5) + 1;
+                }
+            } else {
+                // Move towards 0 (Office)
+                bot.pos = Math.max(0, bot.pos - 1);
+            }
+        }
+
+        function updateBotVisual() {
+            const visual = document.getElementById('bot-visual');
+            const currentBot = bots.find(b => b.pos === gameState.currentCam);
+
+            if (currentBot && gameState.isMonitorOpen) {
+                visual.style.display = 'block';
+                visual.style.left = (Math.random() * 60 + 20) + '%';
+                visual.style.top = (Math.random() * 60 + 20) + '%';
+                visual.innerText = `[${currentBot.name}_DETECTED]`;
+            } else {
+                visual.style.display = 'none';
+            }
+        }
+
+        function gameLoop() {
+            if (gameState.isGameOver) return;
+
+            // Update Power Usage
+            gameState.powerUsage = 1;
+            if (gameState.leftDoorClosed) gameState.powerUsage += 2;
+            if (gameState.rightDoorClosed) gameState.powerUsage += 2;
+            if (gameState.isMonitorOpen) gameState.powerUsage += 1;
+
+            // Decrease Power
+            gameState.power -= gameState.powerUsage * 0.1;
+            if (gameState.power <= 0) {
+                gameState.power = 0;
+                gameOver("Энергия исчерпана");
+            }
+
+            updateHUD();
+        }
+
+        function updateHUD() {
+            document.getElementById('power-display').innerText = `Энергия: ${Math.floor(gameState.power)}%`;
+            const hours = gameState.time === 0 ? 12 : gameState.time;
+            document.getElementById('time-display').innerText = `${hours} AM`;
+        }
+
+        function updateTime() {
+            if (gameState.isGameOver) return;
+            gameState.time++;
+            if (gameState.time >= 6) {
+                winGame();
+            }
+            updateHUD();
+        }
+
+        function toggleDoor(side) {
+            if (gameState.power <= 0 || gameState.rebooting) return;
+
+            const door = document.getElementById(side + '-door');
+            if (side === 'left') {
+                gameState.leftDoorClosed = !gameState.leftDoorClosed;
+                door.className = gameState.leftDoorClosed ? 'door closed' : 'door open';
+            } else {
+                gameState.rightDoorClosed = !gameState.rightDoorClosed;
+                door.className = gameState.rightDoorClosed ? 'door closed' : 'door open';
+            }
+        }
+
+        function toggleMonitor() {
+            if (gameState.power <= 0 || gameState.rebooting) return;
+
+            const monitor = document.getElementById('monitor');
+            gameState.isMonitorOpen = !gameState.isMonitorOpen;
+            monitor.style.display = gameState.isMonitorOpen ? 'block' : 'none';
+        }
+
+        function switchCam(id) {
+            gameState.currentCam = id;
+            const labels = {
+                1: "CAM 01: GATEWAY",
+                2: "CAM 02: CLOUD STORAGE",
+                3: "CAM 03: DATABASE",
+                4: "CAM 04: BACKUPS",
+                5: "CAM 05: CONTROL NODE"
+            };
+            document.getElementById('camera-label').innerText = labels[id];
+
+            document.querySelectorAll('.cam-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if(btn.innerText.includes(id)) btn.classList.add('active');
+            });
+        }
+
+        function systemReboot() {
+            if (gameState.rebooting) return;
+            gameState.rebooting = true;
+
+            // Force close everything
+            if (gameState.isMonitorOpen) toggleMonitor();
+            if (gameState.leftDoorClosed) toggleDoor('left');
+            if (gameState.rightDoorClosed) toggleDoor('right');
+
+            // Reset bot positions (scare them off)
+            bots.forEach(bot => {
+                bot.pos = Math.floor(Math.random() * 3) + 3; // Push them back to CAM 03-05
+                bot.lastMove = Date.now();
+            });
+
+            const static = document.getElementById('camera-static');
+            static.style.opacity = "0.8";
+
+            setTimeout(() => {
+                gameState.rebooting = false;
+                static.style.opacity = "0.1";
+            }, 5000);
+        }
+
+        function gameOver(reason) {
+            gameState.isGameOver = true;
+            clearInterval(gameInterval);
+            document.getElementById('game-over').style.display = 'flex';
+            console.log("Game Over: " + reason);
+        }
+
+        function winGame() {
+            gameState.isGameOver = true;
+            clearInterval(gameInterval);
+            document.getElementById('win-screen').style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
